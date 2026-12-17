@@ -119,7 +119,7 @@ def build_database_config(environ, base_dir):
     if is_production and not database_url:
         raise RuntimeError('DATABASE_URL is required in production.')
 
-    if database_url:
+    if is_production:
         database = dj_database_url.parse(
             database_url,
             conn_max_age=0,

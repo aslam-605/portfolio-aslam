@@ -114,43 +114,106 @@ export function HomeScreen() {
 
   useEffect(() => {
     let active = true
-    const requests = [
-      ...['profile', 'projects', 'skills', 'timeline', 'resumes', 'sections', 'theme'].map(async (resource) => {
-        const response = await fetch(`${apiBaseUrl}/${resource}/`)
-        if (!response.ok) throw new Error(`Could not load ${resource} content (${response.status})`)
-        return response.json()
-      }),
+
+    const resources = [
+      'profile',
+      'projects',
+      'skills',
+      'timeline',
+      'resumes',
+      'sections',
+      'theme',
     ]
 
-    Promise.all(requests).then(([profileData, projectData, skillData, timelineData, resumeData, sectionData, themeData]) => {
-      if (!active) return
-      const profileItems = records<RecordData>(profileData)
-      if (profileItems[0]) setProfile(profileItems[0])
+    const requests = resources.map(async (resource) => {
+      try {
+        const response = await fetch(`${apiBaseUrl}/${resource}/`)
 
-      const projectItems = records<RecordData>(projectData)
-      if (projectItems.length) setProjects(projectItems.map(projectFromApi).filter((project) => project.slug))
+        if (!response.ok) {
+          // Resume data is optional. A 401 must not block the homepage.
+          if (resource === 'resumes') {
+            console.warn('Resume endpoint requires authentication.')
+            return []
+          }
 
-      const skillItems = records<RecordData>(skillData)
-      const groups = new Map<string, string[]>()
-      skillItems.forEach((item) => {
-        const category = String(item.category ?? 'Other')
-        const name = String(item.name ?? '').trim()
-        const names = groups.get(category) ?? []
-        if (name && !names.includes(name)) groups.set(category, [...names, name])
-      })
-      if (groups.size) setSkills(Array.from(groups.entries()))
+          throw new Error(
+            `Could not load ${resource} content (${response.status})`
+          )
+        }
 
-      setTimeline(records<RecordData>(timelineData))
-      setResume(records<RecordData>(resumeData)[0] ?? null)
-      setSections(Object.fromEntries(records<RecordData>(sectionData).map((item) => [String(item.key), item])))
-      const themeItem = records<RecordData>(themeData)[0]
-      if (themeItem) setTheme(themeItem)
-      setContentStatus('ready')
-    }).catch(() => {
-      if (active) setContentStatus('error')
+        return await response.json()
+      } catch (error) {
+        // A network error from the optional resume endpoint is non-fatal.
+        if (resource === 'resumes') {
+          console.warn('Resume could not be loaded:', error)
+          return []
+        }
+
+        throw error
+      }
     })
 
-    return () => { active = false }
+    Promise.all(requests)
+      .then(([
+        profileData,
+        projectData,
+        skillData,
+        timelineData,
+        resumeData,
+        sectionData,
+        themeData,
+      ]) => {
+        if (!active) return
+
+        const profileItems = records<RecordData>(profileData)
+        if (profileItems[0]) setProfile(profileItems[0])
+
+        const projectItems = records<RecordData>(projectData)
+        setProjects(
+          projectItems
+            .map(projectFromApi)
+            .filter((project) => project.slug)
+        )
+
+        const skillItems = records<RecordData>(skillData)
+        const groups = new Map<string, string[]>()
+
+        skillItems.forEach((item) => {
+          const category = String(item.category ?? 'Other')
+          const name = String(item.name ?? '').trim()
+          const names = groups.get(category) ?? []
+
+          if (name && !names.includes(name)) {
+            groups.set(category, [...names, name])
+          }
+        })
+
+        if (groups.size) setSkills(Array.from(groups.entries()))
+
+        setTimeline(records<RecordData>(timelineData))
+        setResume(records<RecordData>(resumeData)[0] ?? null)
+        setSections(
+          Object.fromEntries(
+            records<RecordData>(sectionData).map((item) => [
+              String(item.key),
+              item,
+            ])
+          )
+        )
+
+        const themeItem = records<RecordData>(themeData)[0]
+        if (themeItem) setTheme(themeItem)
+
+        setContentStatus('ready')
+      })
+      .catch((error) => {
+        console.error('Portfolio content loading failed:', error)
+        if (active) setContentStatus('error')
+      })
+
+    return () => {
+      active = false
+    }
   }, [])
 
   useEffect(() => {

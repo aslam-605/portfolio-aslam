@@ -1,5 +1,15 @@
 $ErrorActionPreference = 'Stop'
 
+$localEnvironmentNames = @('DJANGO_ENV', 'DJANGO_DEBUG', 'DATABASE_URL', 'MYSQL_DATABASE')
+$previousLocalEnvironment = @{}
+foreach ($name in $localEnvironmentNames) {
+    $previousLocalEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+}
+$env:DJANGO_ENV = 'local'
+$env:DJANGO_DEBUG = 'true'
+$env:DATABASE_URL = ''
+$env:MYSQL_DATABASE = ''
+
 $repositoryRoot = (Resolve-Path -LiteralPath $PSScriptRoot).Path.TrimEnd('\')
 $backendRoot = Join-Path $repositoryRoot 'backend'
 $frontendRoot = Join-Path $repositoryRoot 'frontend'
@@ -330,4 +340,15 @@ try {
 catch {
     Write-Error $_
     exit 1
+}
+finally {
+    foreach ($name in $localEnvironmentNames) {
+        $previousValue = $previousLocalEnvironment[$name]
+        if ($null -eq $previousValue) {
+            Remove-Item -Path ("Env:\{0}" -f $name) -ErrorAction SilentlyContinue
+        }
+        else {
+            Set-Item -Path ("Env:\{0}" -f $name) -Value $previousValue
+        }
+    }
 }

@@ -69,6 +69,17 @@ class DatabaseConfigurationTests(SimpleTestCase):
         self.assertEqual(databases['default']['ENGINE'], 'django.db.backends.sqlite3')
         self.assertEqual(databases['default']['NAME'], BASE_DIR / 'db.sqlite3')
 
+    def test_inherited_database_url_is_ignored_in_local_development(self):
+        databases = build_database_config(
+            {
+                'DJANGO_ENV': 'local',
+                'DATABASE_URL': 'postgresql://test-user:test-password@db.example.test/neondb',
+            },
+            BASE_DIR,
+        )
+
+        self.assertEqual(databases['default']['ENGINE'], 'django.db.backends.sqlite3')
+
     def test_render_without_environment_does_not_fall_back_to_sqlite(self):
         with self.assertRaisesMessage(
             RuntimeError,
@@ -126,6 +137,7 @@ class DatabaseConfigurationTests(SimpleTestCase):
     def test_database_url_takes_precedence_over_legacy_mysql_variables(self):
         databases = build_database_config(
             {
+                'DJANGO_ENV': 'production',
                 'DATABASE_URL': 'postgresql://test-user:test-password@db.example.test/neondb',
                 'MYSQL_DATABASE': 'legacy',
             },
