@@ -331,6 +331,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 if get_django_environment(os.environ) == 'production':
 
     SECURE_SSL_REDIRECT = True
+    SECURE_REDIRECT_EXEMPT = [r'^api/health/$']
 
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
