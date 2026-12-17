@@ -7,10 +7,38 @@ from config.settings import (
     build_database_config,
     build_debug_config,
     build_storage_config,
+    get_django_environment,
 )
 
 
 class DebugConfigurationTests(SimpleTestCase):
+    def test_missing_environment_defaults_to_local_off_render(self):
+        self.assertEqual(get_django_environment({}), 'local')
+
+    def test_render_requires_production_environment(self):
+        with self.assertRaisesMessage(
+            RuntimeError,
+            'DJANGO_ENV must be set to production on Render.',
+        ):
+            get_django_environment({'RENDER': 'true'})
+
+    def test_invalid_environment_is_rejected(self):
+        with self.assertRaisesMessage(
+            RuntimeError,
+            "DJANGO_ENV must be either 'local' or 'production'.",
+        ):
+            get_django_environment({'DJANGO_ENV': 'prod'})
+
+    def test_render_rejects_local_environment(self):
+        with self.assertRaisesMessage(
+            RuntimeError,
+            'DJANGO_ENV must be production on Render.',
+        ):
+            get_django_environment({
+                'DJANGO_ENV': 'local',
+                'RENDER': 'true',
+            })
+
     def test_production_rejects_debug_enabled(self):
         with self.assertRaisesMessage(
             RuntimeError,
@@ -40,6 +68,13 @@ class DatabaseConfigurationTests(SimpleTestCase):
 
         self.assertEqual(databases['default']['ENGINE'], 'django.db.backends.sqlite3')
         self.assertEqual(databases['default']['NAME'], BASE_DIR / 'db.sqlite3')
+
+    def test_render_without_environment_does_not_fall_back_to_sqlite(self):
+        with self.assertRaisesMessage(
+            RuntimeError,
+            'DJANGO_ENV must be set to production on Render.',
+        ):
+            build_database_config({'RENDER': 'true'}, BASE_DIR)
 
     def test_postgresql_is_selected_and_requires_ssl_for_database_url(self):
         databases = build_database_config(
@@ -120,8 +155,15 @@ class StorageConfigurationTests(SimpleTestCase):
         )
         self.assertEqual(
             storages['staticfiles']['BACKEND'],
-            'django.contrib.staticfiles.storage.StaticFilesStorage',
+            'whitenoise.storage.CompressedManifestStaticFilesStorage',
         )
+
+    def test_render_without_environment_does_not_fall_back_to_local_media(self):
+        with self.assertRaisesMessage(
+            RuntimeError,
+            'DJANGO_ENV must be set to production on Render.',
+        ):
+            build_storage_config({'RENDER': 'true'})
 
     def test_production_media_uses_private_r2_and_preserves_static_storage(self):
         storages = build_storage_config(self.r2_environment())
@@ -132,7 +174,7 @@ class StorageConfigurationTests(SimpleTestCase):
         )
         self.assertEqual(
             storages['staticfiles']['BACKEND'],
-            'django.contrib.staticfiles.storage.StaticFilesStorage',
+            'whitenoise.storage.CompressedManifestStaticFilesStorage',
         )
         self.assertEqual(
             storages['default']['OPTIONS'],
